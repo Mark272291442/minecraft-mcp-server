@@ -9,6 +9,7 @@ export interface AgentTaskState {
   status: 'active' | 'blocked' | 'completed' | 'cancelled';
   updatedAt: number;
   lastResult?: string;
+  blueprintContext?: { blueprintJson: string; anchor: { x: number; y: number; z: number } };
 }
 
 export class AgentTaskRunner {
@@ -42,7 +43,7 @@ export class AgentTaskRunner {
     });
   }
 
-  async start(goal: GoalKind, objective: string, world: AgentWorldSnapshot): Promise<AgentTaskState> {
+  async start(goal: GoalKind, objective: string, world: AgentWorldSnapshot, blueprintContext?: AgentTaskState['blueprintContext']): Promise<AgentTaskState> {
     return this.serial(async () => {
       const existing = await this.loadCurrent();
       if (existing?.status === 'active' || existing?.status === 'blocked') {
@@ -54,7 +55,8 @@ export class AgentTaskRunner {
         plan,
         currentStep: 0,
         status: plan.status === 'blocked' ? 'blocked' : 'active',
-        updatedAt: Date.now()
+        updatedAt: Date.now(),
+        ...(blueprintContext ? { blueprintContext } : {})
       };
       await this.save(state);
       return state;
