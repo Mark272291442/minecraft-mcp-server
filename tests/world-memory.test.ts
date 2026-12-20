@@ -26,7 +26,7 @@ test('world memory persists entries and recalls them by text and category', asyn
     t.is(restoredEntries.length, 1);
     t.deepEqual(restoredEntries[0].position, { x: 12, y: 64, z: -8 });
     const document = JSON.parse(await readFile(file, 'utf8')) as { version: number };
-    t.is(document.version, 1);
+    t.is(document.version, 2);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -38,6 +38,23 @@ test('world memory returns an empty result for unmatched searches', async t => {
     const memory = new WorldMemory(join(directory, 'memory.json'));
     await memory.remember({ category: 'note', text: 'Found a village' });
     t.deepEqual(await memory.search('ancient city'), []);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('task snapshots are stored separately from the bounded memory journal', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'minecraft-agent-task-state-'));
+  const file = join(directory, 'memory.json');
+  try {
+    const memory = new WorldMemory(file);
+    const state = { taskId: 'persistent-task', status: 'blocked', currentStep: 2 };
+    await memory.saveTaskState(state);
+    for (let index = 0; index < 125; index += 1) {
+      await memory.remember({ category: 'note', text: `journal entry ${index}` });
+    }
+    const restored = new WorldMemory(file);
+    t.deepEqual(await restored.loadTaskState(), state);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

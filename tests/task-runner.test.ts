@@ -71,3 +71,32 @@ test('persists blueprint JSON and anchor when a construction task is resumed', a
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('blocked tasks can be explicitly resumed after hazards clear', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'mc-agent-task-resume-'));
+  try {
+    const runner = new AgentTaskRunner(new WorldMemory(join(dir, 'memory.json')));
+    const started = await runner.start('explore', '', snapshot());
+    await runner.block('Missing a safe route around the ravine');
+    await t.throwsAsync(() => runner.resume('short', snapshot()), { message: /at least 8 characters/ });
+    const resumed = await runner.resume('The route was inspected and is now clear', snapshot());
+    t.is(resumed.taskId, started.taskId);
+    t.is(resumed.status, 'active');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('blocked tasks refuse resume while a nearby hostile remains', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'mc-agent-task-unsafe-resume-'));
+  try {
+    const runner = new AgentTaskRunner(new WorldMemory(join(dir, 'memory.json')));
+    await runner.start('explore', '', snapshot());
+    await runner.block('A hostile interrupted the route');
+    await t.throwsAsync(() => runner.resume('The route was inspected and should be safe', {
+      ...snapshot(), hazards: ['nearby_hostile']
+    }), { message: /critical survival or hostile hazard/ });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

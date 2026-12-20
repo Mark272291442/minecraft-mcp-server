@@ -1,5 +1,6 @@
 import type { Bot } from 'mineflayer';
 import { WorldMemory } from './world-memory.js';
+import { BotActionCoordinator } from './action-coordinator.js';
 
 const SAFE_FOOD = /^(apple|bread|baked_potato|carrot|beetroot|melon_slice|sweet_berries|glow_berries|golden_carrot|golden_apple|enchanted_golden_apple|dried_kelp|cooked_(beef|porkchop|chicken|mutton|rabbit|cod|salmon)|mushroom_stew|rabbit_stew|beetroot_soup)$/;
 
@@ -19,7 +20,7 @@ export class SurvivalGuard {
   private deathRecorded = false;
   private status: SurvivalGuardStatus = { running: false, lastAction: 'none', lastActionAt: null };
 
-  constructor(private readonly getBot: () => Bot, private readonly memory: WorldMemory) {}
+  constructor(private readonly getBot: () => Bot, private readonly memory: WorldMemory, private readonly actionCoordinator: BotActionCoordinator = new BotActionCoordinator()) {}
 
   start(): SurvivalGuardStatus {
     if (this.timer) return this.status;
@@ -43,6 +44,14 @@ export class SurvivalGuard {
   private async tick(): Promise<void> {
     if (this.busy || !this.timer) return;
     this.busy = true;
+    try {
+      await this.actionCoordinator.runExclusive('survival-guard', async () => this.tickWithLock());
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async tickWithLock(): Promise<void> {
     try {
       const bot = this.getBot();
       if (bot.health <= 0) {
@@ -80,8 +89,6 @@ export class SurvivalGuard {
       this.note(`ate ${food.name}`);
     } catch (error) {
       this.note(`survival check failed: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      this.busy = false;
     }
   }
 

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
 export type MemoryCategory = 'location' | 'resource' | 'threat' | 'death' | 'structure' | 'biome' | 'plan' | 'note';
@@ -13,8 +13,9 @@ export interface WorldMemoryEntry {
 }
 
 interface MemoryDocument {
-  version: 1;
+  version: 1 | 2;
   entries: WorldMemoryEntry[];
+  taskState?: unknown;
 }
 
 const MAX_ENTRIES = 2000;
@@ -23,6 +24,7 @@ const MAX_ENTRIES = 2000;
 export class WorldMemory {
   private readonly filePath: string;
   private entries: WorldMemoryEntry[] = [];
+  private taskState: unknown;
   private loadPromise: Promise<void>;
   private writeQueue: Promise<void> = Promise.resolve();
 
@@ -35,8 +37,9 @@ export class WorldMemory {
     try {
       const raw = await readFile(this.filePath, 'utf8');
       const parsed = JSON.parse(raw) as MemoryDocument;
-      if (parsed.version === 1 && Array.isArray(parsed.entries)) {
+      if ((parsed.version === 1 || parsed.version === 2) && Array.isArray(parsed.entries)) {
         this.entries = parsed.entries.slice(-MAX_ENTRIES);
+        this.taskState = parsed.version === 2 ? parsed.taskState : undefined;
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
@@ -64,8 +67,19 @@ export class WorldMemory {
     return this.entries
       .filter(entry => (!category || entry.category === category)
         && (!needle || entry.text.toLowerCase().includes(needle)))
-      .slice(-Math.max(1, Math.min(limit, 100)))
+      .slice(-Math.max(1, Math.min(limit, MAX_ENTRIES)))
       .reverse();
+  }
+
+  async saveTaskState<T>(state: T): Promise<void> {
+    await this.loadPromise;
+    this.taskState = state;
+    await this.persist();
+  }
+
+  async loadTaskState<T>(): Promise<T | undefined> {
+    await this.loadPromise;
+    return this.taskState as T | undefined;
   }
 
   async count(): Promise<number> {
@@ -74,10 +88,21 @@ export class WorldMemory {
   }
 
   private async persist(): Promise<void> {
-    const document: MemoryDocument = { version: 1, entries: this.entries };
-    this.writeQueue = this.writeQueue.then(async () => {
+    this.writeQueue = this.writeQueue.catch(() => undefined).then(async () => {
       await mkdir(dirname(this.filePath), { recursive: true });
-      await writeFile(this.filePath, JSON.stringify(document, null, 2), 'utf8');
+      const document: MemoryDocument = {
+        version: 2,
+        entries: this.entries,
+        ...(this.taskState !== undefined ? { taskState: this.taskState } : {})
+      };
+      const temporaryPath = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
+      try {
+        await writeFile(temporaryPath, JSON.stringify(document, null, 2), 'utf8');
+        await rename(temporaryPath, this.filePath);
+      } catch (error) {
+        await unlink(temporaryPath).catch(() => undefined);
+        throw error;
+      }
     });
     await this.writeQueue;
   }

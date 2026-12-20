@@ -20,7 +20,9 @@ export class AgentTaskRunner {
 
   private async loadCurrent(): Promise<AgentTaskState | undefined> {
     if (this.current) return this.current;
-    const entries = await this.memory.search('agent_task_state:', 'plan', 100);
+    const persisted = await this.memory.loadTaskState<AgentTaskState>();
+    if (persisted && typeof persisted.taskId === 'string' && persisted.plan?.steps) { this.current = persisted; return persisted; }
+    const entries = await this.memory.search('agent_task_state:', 'plan', 2000);
     for (const entry of entries) {
       try {
         const raw = entry.text.slice('agent_task_state:'.length);
@@ -37,10 +39,7 @@ export class AgentTaskRunner {
   private async save(state: AgentTaskState): Promise<void> {
     state.updatedAt = Date.now();
     this.current = state;
-    await this.memory.remember({
-      category: 'plan',
-      text: 'agent_task_state:' + JSON.stringify(state)
-    });
+    await this.memory.saveTaskState(state);
   }
 
   async start(goal: GoalKind, objective: string, world: AgentWorldSnapshot, blueprintContext?: AgentTaskState['blueprintContext']): Promise<AgentTaskState> {
@@ -64,7 +63,21 @@ export class AgentTaskRunner {
   }
 
   async currentTask(): Promise<AgentTaskState | undefined> {
-    return this.loadCurrent();
+    return this.serial(async () => this.loadCurrent());
+  }
+
+  async resume(reason: string, world: AgentWorldSnapshot): Promise<AgentTaskState> {
+    return this.serial(async () => {
+      const state = await this.loadCurrent();
+      if (!state || state.status !== 'blocked') throw new Error('There is no blocked task to resume.');
+      if (reason.trim().length < 8) throw new Error('Explain why resuming is safe (at least 8 characters).');
+      const unsafe = world.health <= 6 || world.food <= 6 || world.oxygen < 15 || world.hazards.some(hazard => ['critical_health', 'critical_hunger', 'low_oxygen', 'nearby_hostile'].includes(hazard));
+      if (unsafe) throw new Error('Cannot resume while the current world snapshot contains a critical survival or hostile hazard.');
+      state.status = 'active';
+      state.lastResult = `Resumed after safety check: ${reason.trim()}`;
+      await this.save(state);
+      return state;
+    });
   }
 
   async completeStep(stepId: string, evidence: string): Promise<AgentTaskState> {

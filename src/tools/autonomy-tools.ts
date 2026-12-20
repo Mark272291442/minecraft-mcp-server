@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Vec3 } from 'vec3';
 import type { Bot } from 'mineflayer';
 import { ToolFactory } from '../tool-factory.js';
 import { WorldMemory, type MemoryCategory } from '../autonomy/world-memory.js';
@@ -7,6 +8,7 @@ import { SurvivalGuard } from '../autonomy/survival-guard.js';
 import { createGoalPlan, type GoalKind } from '../autonomy/goal-planner.js';
 import { adviseRecovery, type FailureKind } from '../autonomy/recovery.js';
 import { AgentTaskRunner } from '../autonomy/task-runner.js';
+import { BotActionCoordinator } from '../autonomy/action-coordinator.js';
 import { validateBlueprintJson } from '../autonomy/blueprint-policy.js';
 
 const categories = ['location', 'resource', 'threat', 'death', 'structure', 'biome', 'plan', 'note'] as const;
@@ -14,9 +16,10 @@ const categories = ['location', 'resource', 'threat', 'death', 'structure', 'bio
 export function registerAutonomyTools(
   factory: ToolFactory,
   getBot: () => Bot,
-  memory: WorldMemory
+  memory: WorldMemory,
+  actionCoordinator: BotActionCoordinator = new BotActionCoordinator()
 ): void {
-  const survivalGuard = new SurvivalGuard(getBot, memory);
+  const survivalGuard = new SurvivalGuard(getBot, memory, actionCoordinator);
   const taskRunner = new AgentTaskRunner(memory);
 
 
@@ -71,6 +74,17 @@ export function registerAutonomyTools(
   );
 
   factory.registerTool(
+    'resume-agent-task',
+    'Resume the existing blocked task after checking the current world snapshot. Refuses resumption during critical health, hunger, oxygen or nearby-hostile hazards.',
+    { reason: z.string().min(8).max(1000) },
+    async ({ reason }) => {
+      const snapshot = observeWorld(getBot());
+      const state = await taskRunner.resume(reason, snapshot);
+      return factory.createResponse(JSON.stringify({ ...state, safetySnapshot: snapshot }, null, 2));
+    }
+  );
+
+  factory.registerTool(
     'get-agent-task',
     'Read the latest persistent task state, current step and remaining work. Use after reconnecting to resume the task.',
     {},
@@ -82,14 +96,41 @@ export function registerAutonomyTools(
 
   factory.registerTool(
     'complete-agent-task-step',
-    'Advance the active task by exactly its current step ID after the connected AI host has independently verified the in-game result. Evidence is recorded as a host-reported assertion, not independently proven by this tool.',
+    'Advance the current task step only after the server checks a concrete live-world predicate. This verifies the selected inventory, block, position or survival-state observation; the connected AI host must choose a predicate relevant to the current step.',
     {
       stepId: z.string().min(1).max(100),
-      verificationEvidence: z.string().min(8).max(1000)
+      verification: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('inventory_item'), itemName: z.string().min(1).max(100), minCount: z.number().int().min(1).max(2304) }),
+        z.object({ kind: z.literal('block_state'), x: z.number().int(), y: z.number().int(), z: z.number().int(), blockName: z.string().min(1).max(100) }),
+        z.object({ kind: z.literal('position'), x: z.number().finite(), y: z.number().finite(), z: z.number().finite(), radius: z.number().finite().min(0.1).max(16) }),
+        z.object({ kind: z.literal('survival_state'), minHealth: z.number().min(1).max(20).optional(), minFood: z.number().min(1).max(20).optional() })
+          .refine(value => value.minHealth !== undefined || value.minFood !== undefined, 'At least one survival threshold is required.')
+      ])
     },
-    async ({ stepId, verificationEvidence }) => {
-      const state = await taskRunner.completeStep(stepId, verificationEvidence);
-      return factory.createResponse(JSON.stringify(state, null, 2));
+    async ({ stepId, verification }) => {
+      const bot = getBot();
+      let evidence = '';
+      if (verification.kind === 'inventory_item') {
+        const count = bot.inventory.items().filter(item => item.name === verification.itemName)
+          .reduce((sum, item) => sum + item.count, 0);
+        if (count < verification.minCount) return factory.createErrorResponse(`Server verification failed: found ${count} ${verification.itemName}; required at least ${verification.minCount}.`);
+        evidence = `Server observed ${count} ${verification.itemName} in inventory (minimum ${verification.minCount}).`;
+      } else if (verification.kind === 'block_state') {
+        const block = bot.blockAt(new Vec3(verification.x, verification.y, verification.z));
+        if (!block || block.name !== verification.blockName) return factory.createErrorResponse(`Server verification failed: expected ${verification.blockName} at (${verification.x}, ${verification.y}, ${verification.z}); observed ${block?.name ?? 'unknown'}.`);
+        evidence = `Server observed ${block.name} at (${verification.x}, ${verification.y}, ${verification.z}).`;
+      } else if (verification.kind === 'position') {
+        const distance = bot.entity.position.distanceTo(new Vec3(verification.x, verification.y, verification.z));
+        if (distance > verification.radius) return factory.createErrorResponse(`Server verification failed: distance ${distance.toFixed(2)} exceeds radius ${verification.radius}.`);
+        evidence = `Server observed bot within ${distance.toFixed(2)} blocks of target position.`;
+      } else {
+        const minHealth = verification.minHealth ?? 0;
+        const minFood = verification.minFood ?? 0;
+        if (bot.health < minHealth || bot.food < minFood) return factory.createErrorResponse(`Server verification failed: health ${bot.health}/${minHealth}, food ${bot.food}/${minFood}.`);
+        evidence = `Server observed health ${bot.health}/20 and food ${bot.food}/20.`;
+      }
+      const state = await taskRunner.completeStep(stepId, evidence);
+      return factory.createResponse(JSON.stringify({ ...state, serverVerification: verification }, null, 2));
     }
   );
 

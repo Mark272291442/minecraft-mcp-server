@@ -19,6 +19,7 @@ import { registerGameStateTools } from './tools/gamestate-tools.js';
 import { registerCraftingTools } from './tools/crafting-tools.js';
 import { registerFurnaceTools } from './tools/furnace-tools.js';
 import { WorldMemory } from './autonomy/world-memory.js';
+import { BotActionCoordinator } from './autonomy/action-coordinator.js';
 import { registerAutonomyTools } from './tools/autonomy-tools.js';
 import { registerExplorationTools } from './tools/exploration-tools.js';
 import { registerMiningTools } from './tools/mining-tools.js';
@@ -59,7 +60,8 @@ async function main() {
     version: "2.0.4"
   });
 
-  const factory = new ToolFactory(server, connection);
+  const actionCoordinator = new BotActionCoordinator();
+  const factory = new ToolFactory(server, connection, actionCoordinator);
   const getBot = () => connection.getBot()!;
 
   registerPositionTools(factory, getBot);
@@ -72,7 +74,7 @@ async function main() {
   registerGameStateTools(factory, getBot);
   registerCraftingTools(factory, getBot);
   registerFurnaceTools(factory, getBot);
-  registerAutonomyTools(factory, getBot, worldMemory);
+  registerAutonomyTools(factory, getBot, worldMemory, actionCoordinator);
   registerExplorationTools(factory, getBot, worldMemory);
   registerMiningTools(factory, getBot, worldMemory);
   registerCombatTools(factory, getBot);

@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z, ZodError, ZodRawShape, ZodType } from "zod";
 import { BotConnection } from './bot-connection.js';
+import { BotActionCoordinator } from './autonomy/action-coordinator.js';
 
 type McpResponse = {
   content: { type: "text"; text: string }[];
@@ -11,7 +12,8 @@ type McpResponse = {
 export class ToolFactory {
   constructor(
     private server: McpServer,
-    private connection: BotConnection
+    private connection: BotConnection,
+    private readonly actionCoordinator: BotActionCoordinator = new BotActionCoordinator()
   ) {}
 
   registerTool(
@@ -35,7 +37,7 @@ export class ToolFactory {
         const parsedArgs = this.shouldValidateSchema(schema)
           ? this.parseArgs(schema as ZodRawShape, args)
           : args;
-        return await executor(parsedArgs);
+        return await this.actionCoordinator.runExclusive(name, () => executor(parsedArgs));
       } catch (error) {
         return this.createErrorResponse(error as Error);
       }

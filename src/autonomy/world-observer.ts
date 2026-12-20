@@ -24,7 +24,7 @@ const HOSTILE_NAMES = new Set([
 export function observeWorld(bot: Bot): AgentWorldSnapshot {
   const position = bot.entity.position;
   const inventory = bot.inventory.items().map(item => ({ name: item.name, count: item.count }));
-  const nearbyEntities = Object.values(bot.entities)
+  const allNearbyEntities = Object.values(bot.entities)
     .filter(entity => entity !== bot.entity && entity.isValid && entity.position)
     .map(entity => ({
       name: entity.name || (entity as typeof entity & { username?: string }).username || entity.type,
@@ -37,8 +37,8 @@ export function observeWorld(bot: Bot): AgentWorldSnapshot {
       }
     }))
     .filter(entity => entity.distance <= 16)
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, 20);
+    .sort((a, b) => a.distance - b.distance);
+  const nearbyEntities = allNearbyEntities.slice(0, 20);
 
   const hazards: string[] = [];
   if (bot.health <= 6) hazards.push('critical_health');
@@ -46,7 +46,7 @@ export function observeWorld(bot: Bot): AgentWorldSnapshot {
   if (bot.food <= 6) hazards.push('critical_hunger');
   else if (bot.food <= 14) hazards.push('low_hunger');
   if (bot.oxygenLevel !== undefined && bot.oxygenLevel < 15) hazards.push('low_oxygen');
-  if (nearbyEntities.some(entity => HOSTILE_NAMES.has(entity.name))) hazards.push('nearby_hostile');
+  if (allNearbyEntities.some(entity => HOSTILE_NAMES.has(entity.name))) hazards.push('nearby_hostile');
 
   return {
     capturedAt: Date.now(),
