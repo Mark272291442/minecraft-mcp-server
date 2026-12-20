@@ -1,5 +1,5 @@
 import test from 'ava';
-import { validateBlueprintJson, getBlueprintSafetyReason } from '../src/autonomy/blueprint-policy.js';
+import { validateBlueprintJson, getBlueprintSafetyReason, calculateBlueprintMaterialNeeds } from '../src/autonomy/blueprint-policy.js';
 
 test('accepts a small relative-coordinate blueprint', t => {
   const result = validateBlueprintJson(JSON.stringify({ blocks: [
@@ -35,4 +35,17 @@ test('enforces building survival and work-radius gates', t => {
   t.true(getBlueprintSafetyReason({ ...safe, food: 8 })?.includes('hunger'));
   t.true(getBlueprintSafetyReason({ ...safe, oxygen: 20 })?.includes('oxygen'));
   t.true(getBlueprintSafetyReason({ ...safe, distance: 9 })?.includes('eight-block'));
+});
+
+test('calculates blueprint shortages across inventory and nearby storage', t => {
+  const result = calculateBlueprintMaterialNeeds(
+    { oak_planks: 32, glass: 12, stone: 8 },
+    { oak_planks: 10, glass: 4 },
+    { oak_planks: 8, glass: 10, stone: 2 }
+  );
+  t.deepEqual(result, [
+    { block: 'oak_planks', required: 32, inInventory: 10, inNearbyStorage: 8, combinedAvailable: 18, shortage: 14, storageTransferNeeded: 8 },
+    { block: 'glass', required: 12, inInventory: 4, inNearbyStorage: 10, combinedAvailable: 14, shortage: 0, storageTransferNeeded: 8 },
+    { block: 'stone', required: 8, inInventory: 0, inNearbyStorage: 2, combinedAvailable: 2, shortage: 6, storageTransferNeeded: 2 }
+  ]);
 });
