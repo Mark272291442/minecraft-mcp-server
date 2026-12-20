@@ -20,6 +20,7 @@ const ORE_TIERS: Record<string, number> = {
   ancient_debris: 3
 };
 const PICKAXES = ['wooden_pickaxe', 'stone_pickaxe', 'iron_pickaxe', 'diamond_pickaxe', 'netherite_pickaxe'];
+const ORE_APPROACH_TIMEOUT_MS = 30_000;
 const LAVA_OFFSETS = [
   new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 1, 0),
   new Vec3(0, -1, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1)
@@ -83,7 +84,21 @@ export function registerMiningTools(factory: ToolFactory, getBot: () => Bot, mem
         }
         if (!bot.canSeeBlock(target)) {
           try {
-            await bot.pathfinder.goto(new goals.GoalNear(pos.x, pos.y, pos.z, 2));
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const navigation = bot.pathfinder.goto(new goals.GoalNear(pos.x, pos.y, pos.z, 2));
+            try {
+              await Promise.race([
+                navigation,
+                new Promise<never>((_, reject) => {
+                  timer = setTimeout(() => {
+                    bot.pathfinder.stop();
+                    reject(new Error('Ore approach timed out; pathfinder stopped.'));
+                  }, ORE_APPROACH_TIMEOUT_MS);
+                })
+              ]);
+            } finally {
+              if (timer) clearTimeout(timer);
+            }
           } catch (error) {
             skipped.push({ position: { x: pos.x, y: pos.y, z: pos.z }, reason: `Could not reach ore safely: ${error instanceof Error ? error.message : String(error)}` });
             break;
