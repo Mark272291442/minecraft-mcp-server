@@ -71,7 +71,7 @@ export class AgentTaskRunner {
       const state = await this.loadCurrent();
       if (!state || state.status !== 'blocked') throw new Error('There is no blocked task to resume.');
       if (reason.trim().length < 8) throw new Error('Explain why resuming is safe (at least 8 characters).');
-      const unsafe = world.health <= 6 || world.food <= 6 || world.oxygen < 15 || world.hazards.some(hazard => ['critical_health', 'critical_hunger', 'low_oxygen', 'nearby_hostile'].includes(hazard));
+      const unsafe = world.health <= 10 || world.food <= 8 || world.oxygen < 30 || world.hazards.some(hazard => ['critical_health', 'low_health', 'critical_hunger', 'low_hunger', 'low_oxygen', 'nearby_hostile'].includes(hazard));
       if (unsafe) throw new Error('Cannot resume while the current world snapshot contains a critical survival or hostile hazard.');
       state.status = 'active';
       state.lastResult = `Resumed after safety check: ${reason.trim()}`;

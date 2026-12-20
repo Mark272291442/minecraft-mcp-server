@@ -174,3 +174,16 @@ The journal is written to `.minecraft-agent-memory.json` in the process working 
 - `build-blueprint-section` - Place up to 16 existing-inventory blocks from a validated blueprint section, with survival/range/support checks and per-block world-state verification.
 
 **Important limitations:** this remains an experimental MCP coordination layer, not a fully hands-off Minecraft player. The connected AI host still decides which task step to execute and calls the Minecraft tools; reported verification evidence is a host assertion, not independent proof by this server. Advanced combat tactics, dodging, shield management, armor repair/enchantment-aware gear selection, automatic anvil repair, deep/tunnel mining strategy, recursive multi-step ingredient crafting and broad/long-distance resource gathering, advanced blueprint parsing/import formats, rotation/mirroring, scaffold placement and autonomous material gathering, irrigation, soil preparation, crop growth scheduling, automated breeding verification, animal age/cooldown detection, automatic chest sorting and multi-container logistics, full progression automation, full biome mapping and screenshot vision are not implemented. Mineflayer is headless and does not produce a rendered screenshot by itself; screenshot vision needs a separate renderer or screenshot source. Keep a human in the loop and test in a disposable world before using valuable survival worlds.
+
+
+## Reliability and task-control safeguards
+
+The autonomous upgrade now routes MCP tool execution through a shared `BotActionCoordinator`. Tool calls are serialized to prevent overlapping Mineflayer actions from fighting over movement, equipment, inventory, or containers. The survival watchdog uses the same coordinator. This intentionally trades parallel tool throughput for predictable bot state.
+
+Blocked tasks can be resumed with `resume-agent-task`. Resumption checks the latest world snapshot and refuses when health, hunger, oxygen, or nearby-hostile conditions are unsafe.
+
+Task snapshots are stored separately from the bounded world-event journal. World-memory writes use a recoverable serialized queue and temporary-file rename so a failed write does not permanently poison later writes and readers do not observe a partially written JSON file. Existing version-1 memory files are still read and are upgraded to version 2 on the next write.
+
+`complete-agent-task-step` now checks a concrete live-world predicate before advancing: an exact inventory count, block state at coordinates, proximity to a position, or a health/food threshold. The connected AI host must still select a predicate that actually proves the current plan step; the server verifies the selected observation, not the semantic correctness of the host's choice.
+
+These safeguards are source changes. Build, automated test execution, and live Minecraft behavior must still be confirmed by CI and an in-game integration test.

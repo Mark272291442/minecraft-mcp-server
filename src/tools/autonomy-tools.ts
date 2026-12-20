@@ -104,8 +104,7 @@ export function registerAutonomyTools(
         z.object({ kind: z.literal('block_state'), x: z.number().int(), y: z.number().int(), z: z.number().int(), blockName: z.string().min(1).max(100) }),
         z.object({ kind: z.literal('position'), x: z.number().finite(), y: z.number().finite(), z: z.number().finite(), radius: z.number().finite().min(0.1).max(16) }),
         z.object({ kind: z.literal('survival_state'), minHealth: z.number().min(1).max(20).optional(), minFood: z.number().min(1).max(20).optional() })
-          .refine(value => value.minHealth !== undefined || value.minFood !== undefined, 'At least one survival threshold is required.')
-      ])
+      ]).refine(value => value.kind !== 'survival_state' || value.minHealth !== undefined || value.minFood !== undefined, 'At least one survival threshold is required.')
     },
     async ({ stepId, verification }) => {
       const bot = getBot();

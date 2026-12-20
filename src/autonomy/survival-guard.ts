@@ -45,7 +45,9 @@ export class SurvivalGuard {
     if (this.busy || !this.timer) return;
     this.busy = true;
     try {
-      await this.actionCoordinator.runExclusive('survival-guard', async () => this.tickWithLock());
+      await this.actionCoordinator.runExclusive('survival-guard', async () => {
+        if (this.timer) await this.tickWithLock();
+      });
     } finally {
       this.busy = false;
     }

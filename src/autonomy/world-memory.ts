@@ -27,6 +27,7 @@ export class WorldMemory {
   private taskState: unknown;
   private loadPromise: Promise<void>;
   private writeQueue: Promise<void> = Promise.resolve();
+  private writeSequence = 0;
 
   constructor(filePath = process.env.MINECRAFT_AGENT_MEMORY ?? '.minecraft-agent-memory.json') {
     this.filePath = resolve(filePath);
@@ -95,7 +96,7 @@ export class WorldMemory {
         entries: this.entries,
         ...(this.taskState !== undefined ? { taskState: this.taskState } : {})
       };
-      const temporaryPath = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
+      const temporaryPath = `${this.filePath}.${process.pid}.${++this.writeSequence}.tmp`;
       try {
         await writeFile(temporaryPath, JSON.stringify(document, null, 2), 'utf8');
         await rename(temporaryPath, this.filePath);
