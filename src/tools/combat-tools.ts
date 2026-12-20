@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Bot, Entity } from 'mineflayer';
+import type { Bot } from 'mineflayer';
 import { ToolFactory } from '../tool-factory.js';
 import { observeWorld } from '../autonomy/world-observer.js';
 import { getCombatBlockReason, getHostileDanger, MAX_COMBAT_SWINGS } from '../autonomy/combat-policy.js';
@@ -19,7 +19,9 @@ function chooseWeapon(bot: Bot) {
   return undefined;
 }
 
-function isSupportedHostile(entity: Entity): boolean {
+type NearbyEntity = NonNullable<ReturnType<Bot['nearestEntity']>>;
+
+function isSupportedHostile(entity: NearbyEntity): boolean {
   return entity.type === 'mob' && Boolean(entity.name) && getHostileDanger(entity.name!) > 0;
 }
 
