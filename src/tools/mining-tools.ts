@@ -8,19 +8,8 @@ import { WorldMemory } from '../autonomy/world-memory.js';
 import { observeWorld } from '../autonomy/world-observer.js';
 
 const { goals } = pathfinderPkg;
-const ORE_TIERS: Record<string, number> = {
-  coal_ore: 0, deepslate_coal_ore: 0,
-  copper_ore: 1, deepslate_copper_ore: 1,
-  iron_ore: 1, deepslate_iron_ore: 1,
-  lapis_ore: 1, deepslate_lapis_ore: 1,
-  redstone_ore: 2, deepslate_redstone_ore: 2,
-  gold_ore: 2, deepslate_gold_ore: 2,
-  diamond_ore: 2, deepslate_diamond_ore: 2,
-  emerald_ore: 2, deepslate_emerald_ore: 2,
-  ancient_debris: 3
-};
-const PICKAXES = ['wooden_pickaxe', 'stone_pickaxe', 'iron_pickaxe', 'diamond_pickaxe', 'netherite_pickaxe'];
-const ORE_APPROACH_TIMEOUT_MS = 30_000;
+import { getBestPickaxeName, getMiningRequirement, PICKAXE_NAMES, ORE_PICKAXE_REQUIREMENTS } from '../autonomy/mining-policy.js';
+
 const LAVA_OFFSETS = [
   new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 1, 0),
   new Vec3(0, -1, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1)
@@ -28,11 +17,10 @@ const LAVA_OFFSETS = [
 
 function bestPickaxe(bot: Bot) {
   const items = bot.inventory.items();
-  for (let tier = PICKAXES.length - 1; tier >= 0; tier--) {
-    const item = items.find(candidate => candidate.name === PICKAXES[tier]);
-    if (item) return { item, tier };
-  }
-  return undefined;
+  const selected = getBestPickaxeName(items.map(item => item.name));
+  if (!selected) return undefined;
+  const item = items.find(candidate => candidate.name === selected.name);
+  return item ? { item, tier: selected.tier } : undefined;
 }
 
 function isLavaAdjacent(bot: Bot, position: Vec3): boolean {
@@ -47,7 +35,7 @@ export function registerMiningTools(factory: ToolFactory, getBot: () => Bot, mem
     'mine-nearby-resources',
     'Mine a small number of nearby exposed ore blocks. Uses a suitable pickaxe, refuses insufficient tool tiers, critical survival states and lava-adjacent ore, and records mined coordinates. This is deliberately not tunnel mining.',
     {
-      resource: z.enum(Object.keys(ORE_TIERS) as [string, ...string[]]),
+      resource: z.enum(Object.keys(ORE_PICKAXE_REQUIREMENTS) as [string, ...string[]]),
       count: z.number().int().min(1).max(8).optional().default(1),
       maxDistance: z.number().int().min(2).max(24).optional().default(12)
     },
@@ -56,10 +44,10 @@ export function registerMiningTools(factory: ToolFactory, getBot: () => Bot, mem
       const data = minecraftData(bot.version);
       const blockId = data.blocksByName[resource]?.id;
       if (blockId === undefined) throw new Error(`Resource block ${resource} is unavailable in Minecraft data for ${bot.version}.`);
-      const requiredTier = ORE_TIERS[resource];
+      const requiredTier = getMiningRequirement(resource)!;
       const pickaxe = bestPickaxe(bot);
       if (!pickaxe || pickaxe.tier < requiredTier) {
-        const required = PICKAXES[requiredTier] ?? 'appropriate pickaxe';
+        const required = PICKAXE_NAMES[requiredTier] ?? 'appropriate pickaxe';
         throw new Error(`Insufficient tool: ${resource} requires at least a ${required}; no blocks were mined.`);
       }
       const initial = observeWorld(bot);
