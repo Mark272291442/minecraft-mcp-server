@@ -7,6 +7,7 @@ import { SurvivalGuard } from '../autonomy/survival-guard.js';
 import { createGoalPlan, type GoalKind } from '../autonomy/goal-planner.js';
 import { adviseRecovery, type FailureKind } from '../autonomy/recovery.js';
 import { AgentTaskRunner } from '../autonomy/task-runner.js';
+import { validateBlueprintJson } from '../autonomy/blueprint-policy.js';
 
 const categories = ['location', 'resource', 'threat', 'death', 'structure', 'biome', 'plan', 'note'] as const;
 
@@ -19,6 +20,42 @@ export function registerAutonomyTools(
   const taskRunner = new AgentTaskRunner(memory);
 
 
+
+  factory.registerTool(
+    'start-blueprint-construction',
+    'Start a persistent, resumable staged construction workflow. Validates and saves the bounded JSON blueprint and anchor in the task journal. The connected AI host must execute the named Minecraft tools in order and report independently checked evidence; this tool does not itself build.',
+    {
+      blueprintJson: z.string().min(2).max(16000),
+      anchorX: z.number().int(),
+      anchorY: z.number().int(),
+      anchorZ: z.number().int(),
+      objective: z.string().max(500).optional().default('Construct the supplied blueprint safely.')
+    },
+    async ({ blueprintJson, anchorX, anchorY, anchorZ, objective }) => {
+      const validation = validateBlueprintJson(blueprintJson);
+      if (validation.errors.length) {
+        return factory.createErrorResponse(validation.errors.join(' '));
+      }
+      const state = await taskRunner.start(
+        'build',
+        objective,
+        observeWorld(getBot()),
+        { blueprintJson, anchor: { x: anchorX, y: anchorY, z: anchorZ } }
+      );
+      return factory.createResponse(JSON.stringify({
+        ...state,
+        workflowInstructions: [
+          'Run preview-blueprint with the saved blueprint and anchor before changing the world.',
+          'Run plan-blueprint-materials, then withdraw-blueprint-materials if useful.',
+          'Gather only supported safe materials, then run craft-blueprint-materials.',
+          'Use build-blueprint-section in batches no larger than 16; pass the current startIndex.',
+          'Verify every stage independently before calling complete-agent-task-step with the exact current step ID.',
+          'If a stage becomes unsafe or cannot proceed, block-agent-task; do not claim completion from tool invocation alone.'
+        ],
+        executionBoundary: 'This MCP tool creates the durable workflow and saves its blueprint context. The connected AI host still invokes the stage tools; reported evidence remains a host assertion.'
+      }, null, 2));
+    }
+  );
 
   factory.registerTool(
     'start-agent-task',
