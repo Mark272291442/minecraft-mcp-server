@@ -6,6 +6,7 @@ import { observeWorld } from '../autonomy/world-observer.js';
 import { SurvivalGuard } from '../autonomy/survival-guard.js';
 import { createGoalPlan, type GoalKind } from '../autonomy/goal-planner.js';
 import { adviseRecovery, type FailureKind } from '../autonomy/recovery.js';
+import { AgentTaskRunner } from '../autonomy/task-runner.js';
 
 const categories = ['location', 'resource', 'threat', 'death', 'structure', 'biome', 'plan', 'note'] as const;
 
@@ -15,7 +16,59 @@ export function registerAutonomyTools(
   memory: WorldMemory
 ): void {
   const survivalGuard = new SurvivalGuard(getBot, memory);
+  const taskRunner = new AgentTaskRunner(memory);
 
+
+
+  factory.registerTool(
+    'start-agent-task',
+    'Start a persistent multi-step task. This creates a resumable task ledger; the connected AI host must execute each step with Minecraft tools and report verified outcomes.',
+    {
+      goal: z.enum(['survive', 'gather_wood', 'mine_iron', 'mine_diamonds', 'progress_netherite', 'explore', 'farm', 'build', 'organize_storage', 'clear_threat']),
+      objective: z.string().max(500).optional().default('')
+    },
+    async ({ goal, objective }) => {
+      const state = await taskRunner.start(goal as GoalKind, objective, observeWorld(getBot()));
+      return factory.createResponse(JSON.stringify(state, null, 2));
+    }
+  );
+
+  factory.registerTool(
+    'get-agent-task',
+    'Read the latest persistent task state, current step and remaining work. Use after reconnecting to resume the task.',
+    {},
+    async () => {
+      const state = await taskRunner.currentTask();
+      return factory.createResponse(state ? JSON.stringify(state, null, 2) : 'No task has been created yet.');
+    }
+  );
+
+  factory.registerTool(
+    'complete-agent-task-step',
+    'Advance the active task by exactly its current step ID after the connected AI host has independently verified the in-game result. Evidence is recorded as a host-reported assertion, not independently proven by this tool.',
+    {
+      stepId: z.string().min(1).max(100),
+      verificationEvidence: z.string().min(8).max(1000)
+    },
+    async ({ stepId, verificationEvidence }) => {
+      const state = await taskRunner.completeStep(stepId, verificationEvidence);
+      return factory.createResponse(JSON.stringify(state, null, 2));
+    }
+  );
+
+  factory.registerTool(
+    'block-agent-task',
+    'Mark the active task blocked when a prerequisite, hazard or failed action prevents safe progress.',
+    { reason: z.string().min(1).max(1000) },
+    async ({ reason }) => factory.createResponse(JSON.stringify(await taskRunner.block(reason), null, 2))
+  );
+
+  factory.registerTool(
+    'cancel-agent-task',
+    'Cancel the active or blocked task without deleting its persistent history.',
+    { reason: z.string().max(1000).optional().default('Cancelled by request.') },
+    async ({ reason }) => factory.createResponse(JSON.stringify(await taskRunner.cancel(reason), null, 2))
+  );
 
   factory.registerTool(
     'report-agent-action-failure',
