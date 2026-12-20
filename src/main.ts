@@ -23,6 +23,7 @@ import { registerExplorationTools } from './tools/exploration-tools.js';
 import { registerMiningTools } from './tools/mining-tools.js';
 import { registerCombatTools } from './tools/combat-tools.js';
 import { registerFarmingTools } from './tools/farming-tools.js';
+import { registerStorageTools } from './tools/storage-tools.js';
 
 setupStdioFiltering();
 
@@ -71,6 +72,7 @@ async function main() {
   registerMiningTools(factory, getBot, worldMemory);
   registerCombatTools(factory, getBot);
   registerFarmingTools(factory, getBot, worldMemory);
+  registerStorageTools(factory, getBot, worldMemory);
 
   process.stdin.on('end', () => {
     connection.cleanup();
