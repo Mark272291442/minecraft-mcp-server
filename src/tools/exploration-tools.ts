@@ -6,6 +6,7 @@ import { Vec3 } from 'vec3';
 import { ToolFactory } from '../tool-factory.js';
 import { WorldMemory } from '../autonomy/world-memory.js';
 import { observeWorld } from '../autonomy/world-observer.js';
+import { getNavigationBlockReason } from '../autonomy/navigation-policy.js';
 
 const { goals } = pathfinderPkg;
 const MAX_WAYPOINT_DISTANCE = 128;
@@ -44,16 +45,9 @@ export function registerExplorationTools(
       const start = bot.entity.position;
       const target = new Vec3(Math.floor(x), Math.floor(y), Math.floor(z));
       const distance = start.distanceTo(target);
-      if (distance > MAX_WAYPOINT_DISTANCE) {
-        throw new Error(`Waypoint is ${Math.round(distance)} blocks away; maximum safe leg is ${MAX_WAYPOINT_DISTANCE}. Split the journey into shorter legs.`);
-      }
       const snapshot = observeWorld(bot);
-      if (snapshot.health <= 6 || snapshot.food <= 6 || snapshot.oxygen < 15) {
-        throw new Error('Navigation blocked by critical survival state. Recover health, hunger or oxygen first.');
-      }
-      if (snapshot.hazards.includes('nearby_hostile')) {
-        throw new Error('Navigation blocked: hostile entity detected within observation range. Reassess or retreat before travelling.');
-      }
+      const blocked = getNavigationBlockReason(snapshot, distance);
+      if (blocked) throw new Error(blocked);
       let timer: ReturnType<typeof setTimeout> | undefined;
       let timedOut = false;
       const navigation = bot.pathfinder.goto(new goals.GoalNear(target.x, target.y, target.z, range));
