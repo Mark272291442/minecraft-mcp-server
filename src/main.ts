@@ -25,6 +25,7 @@ import { registerCombatTools } from './tools/combat-tools.js';
 import { registerFarmingTools } from './tools/farming-tools.js';
 import { registerStorageTools } from './tools/storage-tools.js';
 import { registerAnimalCareTools } from './tools/animal-care-tools.js';
+import { registerBlueprintTools } from './tools/blueprint-tools.js';
 
 setupStdioFiltering();
 
@@ -75,6 +76,7 @@ async function main() {
   registerFarmingTools(factory, getBot, worldMemory);
   registerStorageTools(factory, getBot, worldMemory);
   registerAnimalCareTools(factory, getBot, worldMemory);
+  registerBlueprintTools(factory, getBot, worldMemory);
 
   process.stdin.on('end', () => {
     connection.cleanup();
