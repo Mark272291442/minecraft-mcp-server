@@ -4,6 +4,7 @@ import { ToolFactory } from '../tool-factory.js';
 import { WorldMemory, type MemoryCategory } from '../autonomy/world-memory.js';
 import { observeWorld } from '../autonomy/world-observer.js';
 import { SurvivalGuard } from '../autonomy/survival-guard.js';
+import { createGoalPlan, type GoalKind } from '../autonomy/goal-planner.js';
 
 const categories = ['location', 'resource', 'threat', 'death', 'structure', 'biome', 'plan', 'note'] as const;
 
@@ -13,6 +14,26 @@ export function registerAutonomyTools(
   memory: WorldMemory
 ): void {
   const survivalGuard = new SurvivalGuard(getBot, memory);
+
+  factory.registerTool(
+    'create-agent-goal-plan',
+    'Create a safety-aware multi-step plan for a supported Minecraft objective. This tool plans and records steps; it does not autonomously execute them. The connected AI host should execute each step with existing Minecraft tools and verify the stated condition before proceeding.',
+    {
+      goal: z.enum(['survive', 'gather_wood', 'mine_iron', 'mine_diamonds', 'progress_netherite', 'explore', 'farm', 'build', 'organize_storage', 'clear_threat']),
+      objective: z.string().max(500).optional().default('')
+    },
+    async ({ goal, objective }) => {
+      const snapshot = observeWorld(getBot());
+      const plan = createGoalPlan(goal as GoalKind, objective, snapshot);
+      await memory.remember({
+        category: 'plan',
+        text: JSON.stringify(plan),
+        dimension: snapshot.dimension,
+        position: snapshot.position
+      });
+      return factory.createResponse(JSON.stringify(plan, null, 2));
+    }
+  );
 
   factory.registerTool(
     'start-survival-guard',
