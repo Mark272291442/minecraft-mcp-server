@@ -1,6 +1,6 @@
 import type mineflayer from 'mineflayer';
 import { ToolFactory } from '../tool-factory.js';
-import { getRemainingDurability, shouldReplaceWornTool } from '../autonomy/equipment-policy.js';
+import { getRemainingDurability, shouldReplaceWornTool, chooseArmorUpgrades, ARMOR_SLOTS, type ArmorSlot } from '../autonomy/equipment-policy.js';
 import { getHostileDanger } from '../autonomy/combat-policy.js';
 
 interface DurableItem {
@@ -34,13 +34,14 @@ export function registerEquipmentTools(factory: ToolFactory, getBot: () => minef
       const hostile = nearbyHostile(bot);
       if (hostile) return factory.createErrorResponse(`Armor management paused: nearby hostile ${hostile}; retreat before changing equipment.`);
 
-      const equipped: Partial<Record<import('../autonomy/equipment-policy.js').ArmorSlot, string>> = {};
-      const slots = { head: 5, torso: 6, legs: 7, feet: 8 } as const;
-      for (const [slot, index] of Object.entries(slots) as Array<[keyof typeof slots, number]>) {
+      const equipped: Partial<Record<ArmorSlot, string>> = {};
+      const slots: Record<ArmorSlot, number> = { head: 5, torso: 6, legs: 7, feet: 8 };
+      for (const slot of ARMOR_SLOTS) {
+        const index = slots[slot];
         const current = bot.inventory.slots[index];
         if (current) equipped[slot] = current.name;
       }
-      const upgrades = (await import('../autonomy/equipment-policy.js')).chooseArmorUpgrades(bot.inventory.items(), equipped);
+      const upgrades = chooseArmorUpgrades(bot.inventory.items(), equipped);
       if (upgrades.length === 0) return factory.createResponse('Armor check complete: no strictly better armor pieces are available in inventory.');
       const changed: string[] = [];
       for (const upgrade of upgrades) {
