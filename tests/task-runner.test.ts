@@ -53,3 +53,21 @@ test('does not allow two active tasks at once', async t => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('persists blueprint JSON and anchor when a construction task is resumed', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'mc-agent-blueprint-'));
+  const file = join(dir, 'memory.json');
+  const blueprintContext = {
+    blueprintJson: JSON.stringify({ blocks: [{ x: 0, y: 0, z: 0, block: 'oak_planks' }] }),
+    anchor: { x: 12, y: 64, z: -4 }
+  };
+  try {
+    const started = await new AgentTaskRunner(new WorldMemory(file))
+      .start('build', 'Build a small platform', snapshot(), blueprintContext);
+    const resumed = await new AgentTaskRunner(new WorldMemory(file)).currentTask();
+    t.deepEqual(resumed?.blueprintContext, blueprintContext);
+    t.is(resumed?.taskId, started.taskId);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
