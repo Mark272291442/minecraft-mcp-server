@@ -10,6 +10,7 @@ import { ToolFactory } from './tool-factory.js';
 import { MessageStore } from './message-store.js';
 import { registerPositionTools } from './tools/position-tools.js';
 import { registerInventoryTools } from './tools/inventory-tools.js';
+import { registerEquipmentTools } from './tools/equipment-tools.js';
 import { registerBlockTools } from './tools/block-tools.js';
 import { registerEntityTools } from './tools/entity-tools.js';
 import { registerChatTools } from './tools/chat-tools.js';
@@ -63,6 +64,7 @@ async function main() {
 
   registerPositionTools(factory, getBot);
   registerInventoryTools(factory, getBot);
+  registerEquipmentTools(factory, getBot);
   registerBlockTools(factory, getBot);
   registerEntityTools(factory, getBot);
   registerChatTools(factory, getBot, messageStore);
