@@ -3,6 +3,7 @@ import type { Bot } from 'mineflayer';
 import { ToolFactory } from '../tool-factory.js';
 import { WorldMemory, type MemoryCategory } from '../autonomy/world-memory.js';
 import { observeWorld } from '../autonomy/world-observer.js';
+import { SurvivalGuard } from '../autonomy/survival-guard.js';
 
 const categories = ['location', 'resource', 'threat', 'death', 'structure', 'biome', 'plan', 'note'] as const;
 
@@ -11,6 +12,29 @@ export function registerAutonomyTools(
   getBot: () => Bot,
   memory: WorldMemory
 ): void {
+  const survivalGuard = new SurvivalGuard(getBot, memory);
+
+  factory.registerTool(
+    'start-survival-guard',
+    'Start the conservative local survival watchdog. It automatically eats known safe food when hunger is 14 or lower and journals death/recovery observations. It does not fight or move.',
+    {},
+    async () => factory.createResponse(JSON.stringify(survivalGuard.start()))
+  );
+
+  factory.registerTool(
+    'stop-survival-guard',
+    'Stop the local survival watchdog.',
+    {},
+    async () => factory.createResponse(JSON.stringify(survivalGuard.stop()))
+  );
+
+  factory.registerTool(
+    'get-survival-guard-status',
+    'Read whether the survival watchdog is running and its last action.',
+    {},
+    async () => factory.createResponse(JSON.stringify(survivalGuard.getStatus()))
+  );
+
   factory.registerTool(
     'get-agent-world-state',
     'Get a structured survival snapshot: health, hunger, oxygen, inventory, nearby entities and hazards.',
