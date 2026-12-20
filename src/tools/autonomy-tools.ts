@@ -5,6 +5,7 @@ import { WorldMemory, type MemoryCategory } from '../autonomy/world-memory.js';
 import { observeWorld } from '../autonomy/world-observer.js';
 import { SurvivalGuard } from '../autonomy/survival-guard.js';
 import { createGoalPlan, type GoalKind } from '../autonomy/goal-planner.js';
+import { adviseRecovery, type FailureKind } from '../autonomy/recovery.js';
 
 const categories = ['location', 'resource', 'threat', 'death', 'structure', 'biome', 'plan', 'note'] as const;
 
@@ -14,6 +15,30 @@ export function registerAutonomyTools(
   memory: WorldMemory
 ): void {
   const survivalGuard = new SurvivalGuard(getBot, memory);
+
+
+  factory.registerTool(
+    'report-agent-action-failure',
+    'Report a failed autonomous action and receive bounded recovery guidance. The tool records the failure in persistent world memory; it never blindly repeats the failed action.',
+    {
+      action: z.string().min(1).max(200),
+      failure: z.enum(['path_blocked', 'missing_items', 'tool_broke', 'threat_detected', 'low_health', 'action_timeout', 'unexpected_result']),
+      attempt: z.number().int().min(1).max(10).optional().default(1),
+      details: z.string().max(1000).optional().default('')
+    },
+    async ({ action, failure, attempt, details }) => {
+      const bot = getBot();
+      const advice = adviseRecovery(failure as FailureKind, attempt);
+      const p = bot.entity.position;
+      await memory.remember({
+        category: 'plan',
+        text: JSON.stringify({ type: 'action_failure', action, failure, attempt, details, advice }),
+        dimension: bot.game.dimension,
+        position: { x: Math.floor(p.x), y: Math.floor(p.y), z: Math.floor(p.z) }
+      });
+      return factory.createResponse(JSON.stringify({ action, failure, ...advice }, null, 2));
+    }
+  );
 
   factory.registerTool(
     'create-agent-goal-plan',
