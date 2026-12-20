@@ -43,7 +43,8 @@ export class WorldMemory {
         this.taskState = parsed.version === 2 ? parsed.taskState : undefined;
       }
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+      if (code !== 'ENOENT') {
         throw new Error(`Unable to load world memory: ${String(error)}`);
       }
     }
