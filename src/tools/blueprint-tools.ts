@@ -174,24 +174,26 @@ export function registerBlueprintTools(factory: ToolFactory, getBot: () => Bot, 
         if (!block || !storageNames.includes(block.name)) continue;
         if (bot.entity.position.distanceTo(block.position) > 8) continue;
         const key = `${block.name}@${position.x},${position.y},${position.z}`;
-        let container;
         try {
-          container = await bot.openContainer(block);
-          inspected.push(key);
-          for (const [itemName, needed] of Object.entries(required)) {
-            const remaining = needed - inventoryCount(bot, itemName);
-            if (remaining <= 0) continue;
-            const stack = container.containerItems().find(item => item?.name === itemName);
-            if (!stack) continue;
-            const amount = Math.min(remaining, stack.count);
-            if (amount <= 0) continue;
-            await container.withdraw(stack.type, stack.metadata ?? null, amount);
-            withdrawn[itemName] = (withdrawn[itemName] ?? 0) + amount;
+          const container = await bot.openContainer(block);
+          try {
+            inspected.push(key);
+            for (const [itemName, needed] of Object.entries(required)) {
+              let remaining = needed - inventoryCount(bot, itemName);
+              while (remaining > 0) {
+                const stack = container.containerItems().find(item => item?.name === itemName);
+                if (!stack || stack.count <= 0) break;
+                const amount = Math.min(remaining, stack.count);
+                await container.withdraw(stack.type, stack.metadata ?? null, amount);
+                withdrawn[itemName] = (withdrawn[itemName] ?? 0) + amount;
+                remaining = needed - inventoryCount(bot, itemName);
+              }
+            }
+          } finally {
+            container.close();
           }
         } catch (error) {
           errors.push(`${key}: ${error instanceof Error ? error.message : String(error)}`);
-        } finally {
-          container?.close();
         }
         if (Object.entries(required).every(([name, needed]) => inventoryCount(bot, name) >= needed)) break;
       }
