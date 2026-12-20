@@ -49,3 +49,12 @@ test('keeps dangerous combat actions explicitly high risk', t => {
   const plan = createGoalPlan('clear_threat', '', world());
   t.is(plan.steps.at(-1)?.risk, 'high');
 });
+
+test('build plan includes ordered material, crafting, construction and final audit stages', t => {
+  const plan = createGoalPlan('build', 'Build a small house', world());
+  t.deepEqual(plan.steps.map(step => step.id), [
+    'blueprint', 'materials-audit', 'storage-withdrawal', 'resource-gathering',
+    'material-crafting', 'construction', 'final-audit'
+  ]);
+  t.true(plan.steps.find(step => step.id === 'construction')?.verification.includes('world block state'));
+});
