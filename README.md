@@ -145,6 +145,7 @@ The journal is written to `.minecraft-agent-memory.json` in the process working 
 ### Goal planning and task lifecycle
 - `create-agent-goal-plan` - Generate a safety-aware multi-step plan for survival, wood gathering, iron/diamond mining, Netherite progression, exploration, farming, building, storage organization or threat handling.
 - `start-agent-task` - Persist one active goal and its ordered steps.
+- `start-blueprint-construction` - Validate and persist a bounded JSON blueprint plus anchor as a resumable seven-stage construction task. The connected AI host executes each stage using the existing tools and reports verified evidence.
 - `get-agent-task` - Read the latest task after a reconnect or process restart.
 - `complete-agent-task-step` - Advance only the current step after the connected AI host reports verification evidence.
 - `block-agent-task` / `cancel-agent-task` - Explicitly stop unsafe or unwanted work.
