@@ -61,3 +61,29 @@ export function getBlueprintSafetyReason(input: {
   if (input.distance < 0 || input.distance > 8) return 'Blueprint block is outside the safe eight-block work radius.';
   return undefined;
 }
+
+export interface BlueprintMaterialLine {
+  block: string;
+  required: number;
+  inInventory: number;
+  inNearbyStorage: number;
+  combinedAvailable: number;
+  shortage: number;
+  storageTransferNeeded: number;
+}
+export function calculateBlueprintMaterialNeeds(
+  required: Record<string, number>,
+  inventory: Record<string, number>,
+  storage: Record<string, number>
+): BlueprintMaterialLine[] {
+  return Object.entries(required).map(([block, count]) => {
+    const inInventory = Math.max(0, inventory[block] ?? 0);
+    const inNearbyStorage = Math.max(0, storage[block] ?? 0);
+    const combinedAvailable = inInventory + inNearbyStorage;
+    return {
+      block, required: count, inInventory, inNearbyStorage, combinedAvailable,
+      shortage: Math.max(0, count - combinedAvailable),
+      storageTransferNeeded: Math.max(0, Math.min(inNearbyStorage, count - inInventory))
+    };
+  });
+}
