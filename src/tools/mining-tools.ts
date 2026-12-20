@@ -26,7 +26,7 @@ const LAVA_OFFSETS = [
   new Vec3(0, -1, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1)
 ];
 
-function bestPickaxe(bot: Bot): { item: ReturnType<Bot['inventory']['items']>[number]; tier: number } | undefined {
+function bestPickaxe(bot: Bot) {
   const items = bot.inventory.items();
   for (let tier = PICKAXES.length - 1; tier >= 0; tier--) {
     const item = items.find(candidate => candidate.name === PICKAXES[tier]);
@@ -72,7 +72,7 @@ export function registerMiningTools(factory: ToolFactory, getBot: () => Bot, mem
       for (let index = 0; index < count; index++) {
         const target = bot.findBlock({ matching: blockId, maxDistance });
         if (!target) break;
-        const pos = target.position.clone();
+        const pos = new Vec3(target.position.x, target.position.y, target.position.z);
         const current = observeWorld(bot);
         if (current.health <= 10 || current.food <= 8 || current.oxygen < 30 || current.hazards.includes('nearby_hostile')) {
           skipped.push({ position: { x: pos.x, y: pos.y, z: pos.z }, reason: 'Survival or threat gate changed during mining.' });
