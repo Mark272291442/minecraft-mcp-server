@@ -17,6 +17,8 @@ import { registerFlightTools } from './tools/flight-tools.js';
 import { registerGameStateTools } from './tools/gamestate-tools.js';
 import { registerCraftingTools } from './tools/crafting-tools.js';
 import { registerFurnaceTools } from './tools/furnace-tools.js';
+import { WorldMemory } from './autonomy/world-memory.js';
+import { registerAutonomyTools } from './tools/autonomy-tools.js';
 
 setupStdioFiltering();
 
@@ -31,6 +33,7 @@ process.on('uncaughtException', (error) => {
 async function main() {
   const config = parseConfig();
   const messageStore = new MessageStore();
+  const worldMemory = new WorldMemory();
 
   const connection = new BotConnection(
     config,
@@ -59,6 +62,7 @@ async function main() {
   registerGameStateTools(factory, getBot);
   registerCraftingTools(factory, getBot);
   registerFurnaceTools(factory, getBot);
+  registerAutonomyTools(factory, getBot, worldMemory);
 
   process.stdin.on('end', () => {
     connection.cleanup();
