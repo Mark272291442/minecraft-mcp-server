@@ -1,0 +1,55 @@
+import test from 'ava';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { AgentTaskRunner } from '../src/autonomy/task-runner.js';
+import { WorldMemory } from '../src/autonomy/world-memory.js';
+import type { AgentWorldSnapshot } from '../src/autonomy/world-observer.js';
+
+function snapshot(): AgentWorldSnapshot {
+  return {
+    capturedAt: 1, username: 'TestBot', dimension: 'overworld',
+    position: { x: 0, y: 64, z: 0 }, health: 20, food: 20, oxygen: 300,
+    gameMode: 'survival', inventory: [], nearbyEntities: [], hazards: []
+  };
+}
+
+test('persists task state and resumes after runner recreation', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'mc-agent-task-'));
+  const file = join(dir, 'memory.json');
+  try {
+    const first = new AgentTaskRunner(new WorldMemory(file));
+    const started = await first.start('gather_wood', 'Gather 16 logs', snapshot());
+    t.is(started.status, 'active');
+    const resumed = await new AgentTaskRunner(new WorldMemory(file)).currentTask();
+    t.is(resumed?.taskId, started.taskId);
+    t.is(resumed?.currentStep, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('requires steps to be completed in order with meaningful evidence', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'mc-agent-task-'));
+  try {
+    const runner = new AgentTaskRunner(new WorldMemory(join(dir, 'memory.json')));
+    const state = await runner.start('gather_wood', '', snapshot());
+    await t.throwsAsync(() => runner.completeStep('harvest-logs', 'Collected logs'));
+    await t.throwsAsync(() => runner.completeStep(state.plan.steps[0]!.id, 'ok'));
+    const next = await runner.completeStep(state.plan.steps[0]!.id, 'Located oak trees near base');
+    t.is(next.currentStep, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('does not allow two active tasks at once', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'mc-agent-task-'));
+  try {
+    const runner = new AgentTaskRunner(new WorldMemory(join(dir, 'memory.json')));
+    await runner.start('explore', '', snapshot());
+    await t.throwsAsync(() => runner.start('farm', '', snapshot()), { message: /already active/ });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
