@@ -132,6 +132,90 @@ export function registerBlueprintTools(factory: ToolFactory, getBot: () => Bot, 
   );
 
   factory.registerTool(
+    'withdraw-blueprint-materials',
+    'Automatically withdraw exact-name blueprint block items from nearby chests, trapped chests and barrels into inventory. Bounded to the blueprint size and nearby storage; does not craft, gather from the world or build.',
+    {
+      blueprintJson: z.string().min(2).max(16000),
+      storageRadius: z.number().int().min(2).max(8).optional().default(8)
+    },
+    async ({ blueprintJson, storageRadius }) => {
+      const bot = getBot();
+      if (bot.health <= 10 || bot.food <= 8 || bot.oxygenLevel < 30) {
+        return factory.createResponse('Storage withdrawal paused: health, hunger or oxygen is below the safe threshold.');
+      }
+      if (hasNearbyHostile(bot)) return factory.createResponse('Storage withdrawal paused: hostile mob detected within 8 blocks.');
+      const placements = parseAndValidate(blueprintJson);
+      const mcData = minecraftData(bot.version);
+      const required: Record<string, number> = {};
+      for (const entry of placements) {
+        if (mcData.itemsByName[entry.block]) required[entry.block] = (required[entry.block] ?? 0) + 1;
+      }
+      const totalRequired = Object.values(required).reduce((sum, count) => sum + count, 0);
+      if (totalRequired > 64) return factory.createResponse('Withdrawal refused: blueprint material limit exceeds 64 items.');
+      const storageNames = ['chest', 'trapped_chest', 'barrel'];
+      const storageIds = storageNames.map(name => mcData.blocksByName[name]?.id)
+        .filter((id): id is number => typeof id === 'number');
+      const positions = storageIds.length
+        ? bot.findBlocks({ matching: storageIds, maxDistance: storageRadius, count: 24 })
+        : [];
+      const withdrawn: Record<string, number> = {};
+      const errors: string[] = [];
+      const inspected: string[] = [];
+      for (const position of positions) {
+        if (hasNearbyHostile(bot)) {
+          errors.push('Stopped: hostile mob detected during storage withdrawal.');
+          break;
+        }
+        if (bot.health <= 10 || bot.food <= 8 || bot.oxygenLevel < 30) {
+          errors.push('Stopped: survival threshold changed during storage withdrawal.');
+          break;
+        }
+        const block = bot.blockAt(position);
+        if (!block || !storageNames.includes(block.name)) continue;
+        if (bot.entity.position.distanceTo(block.position) > 8) continue;
+        const key = `${block.name}@${position.x},${position.y},${position.z}`;
+        let container;
+        try {
+          container = await bot.openContainer(block);
+          inspected.push(key);
+          for (const [itemName, needed] of Object.entries(required)) {
+            const remaining = needed - inventoryCount(bot, itemName);
+            if (remaining <= 0) continue;
+            const stack = container.containerItems().find(item => item?.name === itemName);
+            if (!stack) continue;
+            const amount = Math.min(remaining, stack.count);
+            if (amount <= 0) continue;
+            await container.withdraw(stack.type, stack.metadata ?? null, amount);
+            withdrawn[itemName] = (withdrawn[itemName] ?? 0) + amount;
+          }
+        } catch (error) {
+          errors.push(`${key}: ${error instanceof Error ? error.message : String(error)}`);
+        } finally {
+          container?.close();
+        }
+        if (Object.entries(required).every(([name, needed]) => inventoryCount(bot, name) >= needed)) break;
+      }
+      const remaining = Object.fromEntries(Object.entries(required)
+        .map(([name, needed]) => [name, Math.max(0, needed - inventoryCount(bot, name))])
+        .filter(([, shortage]) => Number(shortage) > 0));
+      await memory.remember({
+        category: 'resource',
+        text: JSON.stringify({ event: 'blueprint_storage_withdrawal', withdrawn, remaining, inspected }),
+        dimension: bot.game.dimension,
+        position: { x: Math.floor(bot.entity.position.x), y: Math.floor(bot.entity.position.y), z: Math.floor(bot.entity.position.z) }
+      });
+      return factory.createResponse(JSON.stringify({
+        withdrawn,
+        remainingShortages: remaining,
+        inspectedContainers: inspected,
+        errors,
+        completeFromInventory: Object.keys(remaining).length === 0,
+        note: 'Only exact-name directly placeable block items were withdrawn. Verify inventory before building; this tool does not craft, gather missing world resources or transfer items from containers beyond the nearby loaded scan.'
+      }, null, 2));
+    }
+  );
+
+  factory.registerTool(
     'build-blueprint-section',
     'Place a bounded section of an already-previewed small blueprint. Uses only blocks already in inventory, never breaks existing blocks, never scaffolds or navigates, and verifies each placement from the updated world state.',
     {
