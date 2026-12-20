@@ -4,7 +4,7 @@ import minecraftData from 'minecraft-data';
 import { Vec3 } from 'vec3';
 import { ToolFactory } from '../tool-factory.js';
 import { WorldMemory } from '../autonomy/world-memory.js';
-import { validateBlueprintJson, getBlueprintSafetyReason } from '../autonomy/blueprint-policy.js';
+import { validateBlueprintJson, getBlueprintSafetyReason, calculateBlueprintMaterialNeeds } from '../autonomy/blueprint-policy.js';
 
 const HOSTILES = new Set(['zombie','husk','drowned','skeleton','stray','creeper','spider','cave_spider',
   'witch','enderman','pillager','vindicator','ravager','phantom','blaze','ghast','magma_cube',
@@ -109,17 +109,10 @@ export function registerBlueprintTools(factory: ToolFactory, getBot: () => Bot, 
           failed.push(`${key}: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
-      const materials = Object.entries(required).map(([name, count]) => {
-        const inInventory = inventory[name] ?? 0;
-        const inStorage = storage[name] ?? 0;
-        const total = inInventory + inStorage;
-        return {
-          block: name, required: count, inInventory, inNearbyStorage: inStorage,
-          combinedAvailable: total, shortage: Math.max(0, count - total),
-          storageTransferNeeded: Math.max(0, Math.min(inStorage, count - inInventory)),
-          directlyPlaceableItem: Boolean(mcData.itemsByName[name])
-        };
-      });
+      const materials = calculateBlueprintMaterialNeeds(required, inventory, storage).map(line => ({
+        ...line,
+        directlyPlaceableItem: Boolean(mcData.itemsByName[line.block])
+      }));
       const unsupported = materials.filter(item => !item.directlyPlaceableItem).map(item => item.block);
       return factory.createResponse(JSON.stringify({
         blueprintBlockCount: placements.length,
