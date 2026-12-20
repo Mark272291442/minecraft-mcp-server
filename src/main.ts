@@ -19,6 +19,7 @@ import { registerCraftingTools } from './tools/crafting-tools.js';
 import { registerFurnaceTools } from './tools/furnace-tools.js';
 import { WorldMemory } from './autonomy/world-memory.js';
 import { registerAutonomyTools } from './tools/autonomy-tools.js';
+import { registerExplorationTools } from './tools/exploration-tools.js';
 
 setupStdioFiltering();
 
@@ -63,6 +64,7 @@ async function main() {
   registerCraftingTools(factory, getBot);
   registerFurnaceTools(factory, getBot);
   registerAutonomyTools(factory, getBot, worldMemory);
+  registerExplorationTools(factory, getBot, worldMemory);
 
   process.stdin.on('end', () => {
     connection.cleanup();
