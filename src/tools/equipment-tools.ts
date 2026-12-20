@@ -17,7 +17,7 @@ function durability(item: DurableItem | null | undefined) {
 function nearbyHostile(bot: mineflayer.Bot): string | undefined {
   return Object.values(bot.entities).find(entity =>
     entity.type === 'mob' && entity.position.distanceTo(bot.entity.position) <= 8 &&
-    getHostileDanger(entity.name) > 0
+    getHostileDanger(entity.name ?? '') > 0
   )?.name;
 }
 

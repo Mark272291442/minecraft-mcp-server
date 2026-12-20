@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Bot } from 'mineflayer';
+import { Vec3 } from 'vec3';
 import { ToolFactory } from '../tool-factory.js';
 import { WorldMemory } from '../autonomy/world-memory.js';
 import { STORAGE_BLOCKS, getStorageBlockReason } from '../autonomy/storage-policy.js';
@@ -16,7 +17,7 @@ function nearbyThreat(bot: Bot): boolean {
 }
 
 function findContainer(bot: Bot, x: number, y: number, z: number) {
-  const block = bot.blockAt({ x, y, z });
+  const block = bot.blockAt(new Vec3(x, y, z));
   return block && STORAGE_BLOCKS.has(block.name) ? block : null;
 }
 
