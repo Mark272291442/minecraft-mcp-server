@@ -218,6 +218,86 @@ export function registerBlueprintTools(factory: ToolFactory, getBot: () => Bot, 
   );
 
   factory.registerTool(
+    'craft-blueprint-materials',
+    'Craft directly craftable blueprint block items from materials already in inventory. Uses at most 24 crafting operations, checks survival and nearby hostiles between operations, and reports measured inventory counts. It does not withdraw storage items, gather resources or build.',
+    {
+      blueprintJson: z.string().min(2).max(16000),
+      maxCraftOperations: z.number().int().min(1).max(24).optional().default(12)
+    },
+    async ({ blueprintJson, maxCraftOperations }) => {
+      const bot = getBot();
+      if (bot.health <= 10 || bot.food <= 8 || bot.oxygenLevel < 30) {
+        return factory.createResponse('Crafting paused: health, hunger or oxygen is below the safe threshold.');
+      }
+      if (hasNearbyHostile(bot)) return factory.createResponse('Crafting paused: hostile mob detected within 8 blocks.');
+      const placements = parseAndValidate(blueprintJson);
+      const mcData = minecraftData(bot.version);
+      const required: Record<string, number> = {};
+      for (const entry of placements) {
+        if (mcData.blocksByName[entry.block] && mcData.itemsByName[entry.block]) {
+          required[entry.block] = (required[entry.block] ?? 0) + 1;
+        }
+      }
+      const tableId = mcData.blocksByName.crafting_table?.id;
+      const table = typeof tableId === 'number'
+        ? bot.findBlock({ matching: tableId, maxDistance: 8 })
+        : null;
+      const crafted: Record<string, number> = {};
+      const unavailable: Record<string, number> = {};
+      const errors: string[] = [];
+      let operations = 0;
+      for (const [itemName, needed] of Object.entries(required)) {
+        while (inventoryCount(bot, itemName) < needed && operations < maxCraftOperations) {
+          if (bot.health <= 10 || bot.food <= 8 || bot.oxygenLevel < 30 || hasNearbyHostile(bot)) {
+            errors.push('Stopped because survival or hostile-threat conditions became unsafe.');
+            break;
+          }
+          const itemData = mcData.itemsByName[itemName];
+          if (!itemData) break;
+          let recipes;
+          try {
+            recipes = bot.recipesFor(itemData.id, null, 1, table ?? null);
+          } catch (error) {
+            errors.push(`${itemName}: recipe lookup failed: ${error instanceof Error ? error.message : String(error)}`);
+            break;
+          }
+          if (!recipes || recipes.length === 0) {
+            unavailable[itemName] = needed - inventoryCount(bot, itemName);
+            break;
+          }
+          try {
+            await bot.craft(recipes[0], 1, table ?? undefined);
+            operations++;
+            crafted[itemName] = (crafted[itemName] ?? 0) + 1;
+          } catch (error) {
+            errors.push(`${itemName}: crafting failed: ${error instanceof Error ? error.message : String(error)}`);
+            break;
+          }
+        }
+        if (operations >= maxCraftOperations) break;
+      }
+      const remaining = Object.fromEntries(Object.entries(required)
+        .map(([name, needed]) => [name, Math.max(0, needed - inventoryCount(bot, name))])
+        .filter(([, shortage]) => Number(shortage) > 0));
+      await memory.remember({
+        category: 'resource',
+        text: JSON.stringify({ event: 'blueprint_material_crafting', crafted, remaining, operations }),
+        dimension: bot.game.dimension,
+        position: { x: Math.floor(bot.entity.position.x), y: Math.floor(bot.entity.position.y), z: Math.floor(bot.entity.position.z) }
+      });
+      return factory.createResponse(JSON.stringify({
+        crafted,
+        craftingOperations: operations,
+        remainingShortages: remaining,
+        recipesUnavailable: unavailable,
+        errors,
+        completeFromInventory: Object.keys(remaining).length === 0,
+        note: 'Only direct recipes returned by Mineflayer for the exact block item were attempted, using ingredients already in inventory. No storage withdrawal, world gathering, multi-step ingredient crafting or building was performed. Verify the inventory and run preview-blueprint again.'
+      }, null, 2));
+    }
+  );
+
+  factory.registerTool(
     'build-blueprint-section',
     'Place a bounded section of an already-previewed small blueprint. Uses only blocks already in inventory, never breaks existing blocks, never scaffolds or navigates, and verifies each placement from the updated world state.',
     {
