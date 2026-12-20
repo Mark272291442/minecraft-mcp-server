@@ -9,7 +9,6 @@ import { observeWorld } from '../autonomy/world-observer.js';
 import { getNavigationBlockReason } from '../autonomy/navigation-policy.js';
 
 const { goals } = pathfinderPkg;
-const MAX_WAYPOINT_DISTANCE = 128;
 const DEFAULT_TIMEOUT_MS = 45_000;
 const MAX_TIMEOUT_MS = 120_000;
 
