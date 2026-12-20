@@ -142,4 +142,16 @@ This branch adds a first autonomous-systems layer on top of the existing Minefla
 
 The journal is written to `.minecraft-agent-memory.json` in the process working directory. Set `MINECRAFT_AGENT_MEMORY` to use a different path. Back up this file if you want to preserve the bot's learned world notes.
 
-**Important:** this is an experimental foundation, not yet a complete hands-off Minecraft player. Multi-step LLM planning, combat, exploration mapping, mining strategy, blueprint construction, farming, chest logistics, full Netherite progression, bounded replanning and screenshot vision are not implemented by these additions. Mineflayer is headless and does not produce a rendered game screenshot by itself; screenshot vision needs a separate renderer or screenshot source. Use the existing MCP actions and review the bot's actions while these capabilities are developed.
+### Goal planning and task lifecycle
+- `create-agent-goal-plan` - Generate a safety-aware multi-step plan for survival, wood gathering, iron/diamond mining, Netherite progression, exploration, farming, building, storage organization or threat handling.
+- `start-agent-task` - Persist one active goal and its ordered steps.
+- `get-agent-task` - Read the latest task after a reconnect or process restart.
+- `complete-agent-task-step` - Advance only the current step after the connected AI host reports verification evidence.
+- `block-agent-task` / `cancel-agent-task` - Explicitly stop unsafe or unwanted work.
+- `report-agent-action-failure` - Record a failure and receive bounded recovery guidance. The server does not blindly repeat a failed action.
+
+### Navigation and exploration utilities
+- `navigate-to-waypoint` - Use Mineflayer Pathfinder to travel to a nearby waypoint, with a 128-block maximum leg, survival/threat gates and a timeout. Successful waypoints are journaled.
+- `survey-nearby-landmarks` - Find and remember currently loaded nearby resource, utility, farm and structure blocks using the active Minecraft version registry. This is a local survey, not a complete world map or biome classifier.
+
+**Important limitations:** this remains an experimental MCP coordination layer, not a fully hands-off Minecraft player. The connected AI host still decides which task step to execute and calls the Minecraft tools; reported verification evidence is a host assertion, not independent proof by this server. Combat tactics, autonomous mining execution, blueprint placement, crop/breeding automation, chest transfer automation, full progression automation, full biome mapping and screenshot vision are not implemented. Mineflayer is headless and does not produce a rendered screenshot by itself; screenshot vision needs a separate renderer or screenshot source. Keep a human in the loop and test in a disposable world before using valuable survival worlds.
