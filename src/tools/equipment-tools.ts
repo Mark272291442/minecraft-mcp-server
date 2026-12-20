@@ -1,6 +1,7 @@
 import type mineflayer from 'mineflayer';
 import { ToolFactory } from '../tool-factory.js';
 import { chooseArmorUpgrades, ARMOR_SLOTS, type ArmorSlot } from '../autonomy/equipment-policy.js';
+import { getHostileDanger } from '../autonomy/combat-policy.js';
 
 const EQUIPMENT_INDEX: Record<ArmorSlot, number> = { head: 5, torso: 6, legs: 7, feet: 8 };
 
@@ -17,7 +18,7 @@ export function registerEquipmentTools(factory: ToolFactory, getBot: () => minef
       const nearbyHostile = Object.values(bot.entities).find(entity =>
         entity.type === 'mob' &&
         entity.position.distanceTo(bot.entity.position) <= 8 &&
-        /^(zombie|husk|drowned|skeleton|stray|spider|cave_spider|creeper|witch|enderman|pillager|vindicator|ravager|phantom|blaze|ghast|wither_skeleton|piglin_brute|warden|breeze)$/.test(entity.name)
+        getHostileDanger(entity.name) > 0
       );
       if (nearbyHostile) {
         return factory.createErrorResponse(`Armor management paused: nearby hostile ${nearbyHostile.name}; retreat before changing equipment.`);
