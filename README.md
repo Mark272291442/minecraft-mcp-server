@@ -131,3 +131,15 @@ To get started with contributing, please see [CONTRIBUTING.md](CONTRIBUTING.md).
 ⭐ If you find this project useful, please consider giving it a star on GitHub! ⭐
 
 Your support helps make this project more visible to other people who might benefit from it.
+
+## Autonomous agent foundation (experimental)
+
+This branch adds a first autonomous-systems layer on top of the existing Mineflayer MCP tools:
+
+- **World observation:** `get-agent-world-state` reports health, hunger, oxygen, position, dimension, inventory, nearby entities and basic hazard flags.
+- **Persistent world journal:** `remember-world-fact` and `recall-world-memory` store and search locations, resources, threats, death notes, structures, biome discoveries and plans across server restarts.
+- **Survival watchdog:** `start-survival-guard`, `get-survival-guard-status` and `stop-survival-guard` control a conservative local loop. It eats a known-safe food item when hunger is 14 or lower and records death/recovery observations. It does not autonomously fight, mine, build or move.
+
+The journal is written to `.minecraft-agent-memory.json` in the process working directory. Set `MINECRAFT_AGENT_MEMORY` to use a different path. Back up this file if you want to preserve the bot's learned world notes.
+
+**Important:** this is an experimental foundation, not yet a complete hands-off Minecraft player. Multi-step LLM planning, combat, exploration mapping, mining strategy, blueprint construction, farming, chest logistics, full Netherite progression, bounded replanning and screenshot vision are not implemented by these additions. Mineflayer is headless and does not produce a rendered game screenshot by itself; screenshot vision needs a separate renderer or screenshot source. Use the existing MCP actions and review the bot's actions while these capabilities are developed.
