@@ -63,9 +63,13 @@ const STEP: Record<GoalKind, GoalStep[]> = {
     { id: 'maintain', title: 'Harvest mature crops and replant', rationale: 'Maintain renewable production.', verification: 'Harvested items are stored and farmland replanted.', risk: 'low' }
   ],
   build: [
-    { id: 'blueprint', title: 'Parse blueprint into bounded block placements', rationale: 'Validate dimensions, materials and coordinates before building.', verification: 'Placement list is valid and within the configured area.', risk: 'low' },
-    { id: 'materials', title: 'Check and gather required materials', rationale: 'Avoid partial builds caused by missing resources.', verification: 'Material checklist is satisfied or shortages are reported.', risk: 'medium' },
-    { id: 'build', title: 'Construct in supported, verified sections', rationale: 'Small batches make placement failures recoverable.', verification: 'Each section matches the blueprint block list.', risk: 'medium' }
+    { id: 'blueprint', title: 'Validate the saved blueprint and anchor', rationale: 'Use preview-blueprint before changing the world; reject invalid coordinates, unknown blocks and occupied targets.', verification: 'Preview reports a valid placement list and every target is understood.', risk: 'low' },
+    { id: 'materials-audit', title: 'Audit inventory and nearby storage', rationale: 'Use plan-blueprint-materials to calculate exact material availability and shortages.', verification: 'A per-block inventory, storage and shortage report is recorded.', risk: 'low' },
+    { id: 'storage-withdrawal', title: 'Withdraw available materials from nearby storage', rationale: 'Use withdraw-blueprint-materials only for exact required items and within its bounded item limit.', verification: 'Inventory is rechecked and remaining shortages are recorded.', risk: 'medium' },
+    { id: 'resource-gathering', title: 'Gather supported common raw materials', rationale: 'Use gather-nearby-materials only for supported exposed blocks; do not substitute an unverified drop or enter unsafe terrain.', verification: 'Observed inventory gains are compared with the remaining material list.', risk: 'medium' },
+    { id: 'material-crafting', title: 'Craft directly craftable required blocks', rationale: 'Use craft-blueprint-materials with current inventory and a bounded operation count.', verification: 'Inventory is rechecked and any uncraftable or missing ingredients are reported.', risk: 'medium' },
+    { id: 'construction', title: 'Build the next supported blueprint section', rationale: 'Use build-blueprint-section in batches of at most 16; never overwrite occupied blocks.', verification: 'Every attempted placement is checked against the resulting world block state.', risk: 'medium' },
+    { id: 'final-audit', title: 'Reconcile the completed structure against the blueprint', rationale: 'Re-run preview and inspect any skipped or mismatched coordinates before declaring completion.', verification: 'All blueprint coordinates are present with the requested block types, or explicit exceptions are documented.', risk: 'low' }
   ],
   organize_storage: [
     { id: 'scan', title: 'Inspect nearby chests and inventory', rationale: 'Build an inventory of available storage.', verification: 'Container contents and locations are recorded.', risk: 'low' },
