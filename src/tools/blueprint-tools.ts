@@ -66,6 +66,79 @@ export function registerBlueprintTools(factory: ToolFactory, getBot: () => Bot, 
   );
 
   factory.registerTool(
+    'plan-blueprint-materials',
+    'Calculate blueprint material shortages using bot inventory and nearby chest, trapped chest and barrel contents. Opens containers read-only and never transfers items.',
+    {
+      blueprintJson: z.string().min(2).max(16000),
+      storageRadius: z.number().int().min(2).max(16).optional().default(10)
+    },
+    async ({ blueprintJson, storageRadius }) => {
+      const bot = getBot();
+      const placements = parseAndValidate(blueprintJson);
+      const mcData = minecraftData(bot.version);
+      const required: Record<string, number> = {};
+      for (const entry of placements) {
+        if (mcData.blocksByName[entry.block]) required[entry.block] = (required[entry.block] ?? 0) + 1;
+      }
+      const inventory = Object.fromEntries(Object.keys(required).map(name => [name, inventoryCount(bot, name)]));
+      const storage: Record<string, number> = {};
+      const inspected: string[] = [];
+      const failed: string[] = [];
+      const storageNames = ['chest', 'trapped_chest', 'barrel'];
+      const storageIds = storageNames.map(name => mcData.blocksByName[name]?.id).filter((id): id is number => typeof id === 'number');
+      const positions = storageIds.length ? bot.findBlocks({ matching: storageIds, maxDistance: storageRadius, count: 24 }) : [];
+      for (const position of positions) {
+        if (hasNearbyHostile(bot)) {
+          failed.push('Stopped scanning containers because a hostile mob is nearby.');
+          break;
+        }
+        const block = bot.blockAt(position);
+        if (!block || !storageNames.includes(block.name)) continue;
+        const key = `${block.name}@${position.x},${position.y},${position.z}`;
+        try {
+          const container = await bot.openContainer(block);
+          try {
+            for (const item of container.containerItems()) {
+              if (item) storage[item.name] = (storage[item.name] ?? 0) + item.count;
+            }
+            inspected.push(key);
+          } finally {
+            container.close();
+          }
+        } catch (error) {
+          failed.push(`${key}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      const materials = Object.entries(required).map(([name, count]) => {
+        const inInventory = inventory[name] ?? 0;
+        const inStorage = storage[name] ?? 0;
+        const total = inInventory + inStorage;
+        return {
+          block: name, required: count, inInventory, inNearbyStorage: inStorage,
+          combinedAvailable: total, shortage: Math.max(0, count - total),
+          storageTransferNeeded: Math.max(0, Math.min(inStorage, count - inInventory)),
+          directlyPlaceableItem: Boolean(mcData.itemsByName[name])
+        };
+      });
+      const unsupported = materials.filter(item => !item.directlyPlaceableItem).map(item => item.block);
+      return factory.createResponse(JSON.stringify({
+        blueprintBlockCount: placements.length,
+        materials,
+        totalShortageUnits: materials.reduce((sum,item) => sum + item.shortage, 0),
+        inspectedContainers: inspected,
+        containerScanErrors: failed,
+        unsupportedDirectPlacementItems: unsupported,
+        nextActions: [
+          'Transfer required items from nearby storage into inventory before building.',
+          'Gather or craft any remaining shortage; this tool does not gather, craft or transfer items.',
+          'Run preview-blueprint again, then build in small verified sections.'
+        ],
+        note: 'Counts are exact item-name matches only. The scan is limited to loaded containers within the requested radius; uninspected storage and recipe conversions are not included.'
+      }, null, 2));
+    }
+  );
+
+  factory.registerTool(
     'build-blueprint-section',
     'Place a bounded section of an already-previewed small blueprint. Uses only blocks already in inventory, never breaks existing blocks, never scaffolds or navigates, and verifies each placement from the updated world state.',
     {
