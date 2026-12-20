@@ -192,3 +192,24 @@ test('registerTool executor catches and returns error response on exception', as
     isError: true
   });
 });
+
+test('registerTool serializes concurrent bot actions', async t => {
+  const mockServer = { tool: sinon.stub() } as unknown as McpServer;
+  const mockConnection = {
+    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
+  } as unknown as BotConnection;
+  const factory = new ToolFactory(mockServer, mockConnection);
+  let active = 0;
+  let maxActive = 0;
+  const executor = async () => {
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    await new Promise(resolve => setTimeout(resolve, 15));
+    active -= 1;
+    return { content: [{ type: 'text' as const, text: 'ok' }] };
+  };
+  factory.registerTool('serialized_test', 'test', {}, executor);
+  const registered = (mockServer.tool as sinon.SinonStub).firstCall.args[3];
+  await Promise.all([registered({}), registered({})]);
+  t.is(maxActive, 1);
+});
