@@ -6,9 +6,10 @@ import pathfinderPkg from 'mineflayer-pathfinder';
 import { ToolFactory } from '../tool-factory.js';
 import { WorldMemory } from '../autonomy/world-memory.js';
 import { observeWorld } from '../autonomy/world-observer.js';
+import { getBestPickaxeName, getMiningRequirement, PICKAXE_NAMES, ORE_PICKAXE_REQUIREMENTS } from '../autonomy/mining-policy.js';
 
 const { goals } = pathfinderPkg;
-import { getBestPickaxeName, getMiningRequirement, PICKAXE_NAMES, ORE_PICKAXE_REQUIREMENTS } from '../autonomy/mining-policy.js';
+const ORE_APPROACH_TIMEOUT_MS = 30_000;
 
 const LAVA_OFFSETS = [
   new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 1, 0),
